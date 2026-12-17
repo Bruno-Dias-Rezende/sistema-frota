@@ -1,75 +1,71 @@
-// 1. Carrega a lista salva no navegador (ou começa uma lista vazia [] se não houver nada)
-let abastecimentos = JSON.parse(localStorage.getItem('abastecimentos')) || [];
+const SUPABASE_URL = 'https://biytifmizswhcxfxdmnu.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_9Di9tJSAyyxa2ethC-j0OQ_ZFsF_3Al';
 
-// 2. Assim que a página abre, mostra os registros já salvos
-mostrarLista();
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// 3. Função chamada quando o usuário clica no botão "Salvar Abastecimento"
-function registrar() {
-  const inputPlaca = document.getElementById('placa');
-  const inputLitros = document.getElementById('litros');
-  const msg = document.getElementById('mensagem');
+const form = document.getElementById('formAbastecimento');
+const lista = document.getElementById('listaAbastecimentos');
 
-  const placa = inputPlaca.value.trim().toUpperCase();
-  const litros = inputLitros.value;
+async function carregarAbastecimentos() {
+  const { data, error } = await db
+    .from('abastecimentos')
+    .select('*')
+    .order('id', { ascending: false });
 
-  if (!placa || !litros) {
-    msg.style.color = 'red';
-    msg.innerText = 'Preencha a placa e os litros!';
+  if (error) {
+    console.error('Erro ao carregar:', error);
     return;
   }
 
-  // Cria um objeto com os dados do abastecimento e a data de hoje
-  const novoRegistro = {
-    placa: placa,
-    litros: Number(litros),
-    data: new Date().toLocaleString('pt-BR')
-  };
+  lista.innerHTML = '';
 
-  // Adiciona na lista
-  abastecimentos.unshift(novoRegistro); // unshift coloca o mais recente no topo
-
-  // Salva a lista atualizada no navegador (convertendo para texto JSON)
-  localStorage.setItem('abastecimentos', JSON.stringify(abastecimentos));
-
-  // Atualiza a lista na tela
-  mostrarLista();
-
-  // Feedback e limpeza dos campos
-  msg.style.color = 'green';
-  msg.innerText = `Registrado: ${placa} (${litros} L)`;
-  inputPlaca.value = '';
-  inputLitros.value = '';
-  inputPlaca.focus();
-}
-
-// 4. Função para desenhar os itens da lista dentro do HTML
-function mostrarLista() {
-  const listaUl = document.getElementById('lista-abastecimentos');
-  listaUl.innerHTML = ''; // Limpa antes de redesenhar
-
-  if (abastecimentos.length === 0) {
-    listaUl.innerHTML = '<li class="vazio">Nenhum abastecimento registrado ainda.</li>';
+  if (data.length === 0) {
+    lista.innerHTML = '<li>Nenhum abastecimento registrado ainda</li>';
     return;
   }
 
-  // Percorre cada item da lista e cria um <li>
-  abastecimentos.forEach((item, index) => {
+  data.forEach(item => {
     const li = document.createElement('li');
     li.innerHTML = `
-      <div>
-        <strong>${item.placa}</strong> — ${item.litros} L
-        <div class="data">${item.data}</div>
-      </div>
-      <button class="btn-excluir" onclick="excluir(${index})">X</button>
+      <span><strong>${item.placa}</strong> - ${item.litros} L</span>
+      <button onclick="removerAbastecimento(${item.id})">X</button>
     `;
-    listaUl.appendChild(li);
+    lista.appendChild(li);
   });
 }
 
-// 5. Função para apagar um registro específico
-function excluir(index) {
-  abastecimentos.splice(index, 1); // Remove 1 item naquela posição
-  localStorage.setItem('abastecimentos', JSON.stringify(abastecimentos));
-  mostrarLista();
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const placa = document.getElementById('placa').value.trim().toUpperCase();
+  const litros = Number(document.getElementById('litros').value);
+
+  const { error } = await db
+    .from('abastecimentos')
+    .insert([{ placa, litros }]);
+
+  if (error) {
+    console.error('Erro ao salvar:', error);
+    alert('Erro ao salvar no banco de dados.');
+    return;
+  }
+
+  form.reset();
+  carregarAbastecimentos();
+});
+
+async function removerAbastecimento(id) {
+  const { error } = await db
+    .from('abastecimentos')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    console.error('Erro ao apagar:', error);
+    return;
+  }
+
+  carregarAbastecimentos();
 }
+
+carregarAbastecimentos();
