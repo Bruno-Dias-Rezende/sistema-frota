@@ -5,36 +5,27 @@
   <title>Controle de Combustível - Teste</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body style="font-family: Arial, sans-serif; max-width: 400px; margin: 40px auto;">
+<body>
 
-  <h2>Registro de Abastecimento - Bruno</h2>
+  <div class="container">
+    <h2>Registro de Abastecimento</h2>
 
-  <label>Veículo / Placa:</label><br>
-  <input type="text" id="placa" placeholder="Ex: ABC-1234" style="width: 100%; margin-bottom: 10px;"><br>
+    <label for="placa">Veículo / Placa:</label>
+    <input type="text" id="placa" placeholder="Ex: ABC-1234">
 
-  <label>Litros abastecidos:</label><br>
-  <input type="number" id="litros" placeholder="Ex: 50" style="width: 100%; margin-bottom: 10px;"><br>
+    <label for="litros">Litros abastecidos:</label>
+    <input type="number" id="litros" placeholder="Ex: 50">
 
-  <button onclick="registrar()">Salvar Abastecimento</button>
+    <button onclick="registrar()">Salvar Abastecimento</button>
 
-  <p id="mensagem" style="color: green; font-weight: bold;"></p>
+    <p id="mensagem"></p>
 
-  <script>
-    function registrar() {
-      const placa = document.getElementById('placa').value;
-      const litros = document.getElementById('litros').value;
-      const msg = document.getElementById('mensagem');
+    <hr>
 
-      if (!placa || !litros) {
-        msg.style.color = 'red';
-        msg.innerText = 'Preencha a placa e os litros!';
-        return;
-      }
+    <h3>Histórico</h3>
+    <ul id="lista-abastecimentos"></ul>
+  </div>
 
-      msg.style.color = 'green';
-      msg.innerText = `Registrado: ${placa} abasteceu ${litros} L.`;
-    }
-  </script>
-
+  <script src="script.js"></script>
 </body>
 </html>
