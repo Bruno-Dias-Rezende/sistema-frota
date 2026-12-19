@@ -18,7 +18,7 @@ App web para celular (motorista) e tela de conferência (escritório). Next.js n
 - Conferente: Aprovar (com litros e valor da foto), Pedir correção (volta para o motorista com a mensagem) ou Recusar (com motivo). Tudo fica no histórico do registro.
 
 ## Como colocar no ar
-1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql`, `0002_litros_motorista.sql` e `0003_offline.sql` (cada uma uma única vez).
+1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql`, `0002_litros_motorista.sql`, `0003_offline.sql` e `0004_permissoes.sql` (cada uma uma única vez; a 0004 pode ser repetida).
    Para testar com dados fictícios, rode também `supabase/seed_combustivel_exemplo.sql` (só no banco de teste).
 2. **Conferente:** Authentication → Users → Add user → e-mail `carolina@usuarios.arizona.local` (ou um e-mail real) e senha. Depois, no SQL Editor:
    ```sql
