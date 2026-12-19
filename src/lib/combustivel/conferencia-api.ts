@@ -1,4 +1,12 @@
 'use client';
+// Erros do Supabase viram mensagens claras na tela (em vez de "Erro ao carregar").
+const erroClaro = (e: { message?: string; code?: string } | null) => {
+  const m = e?.message ?? 'Erro desconhecido';
+  if (/permission denied/i.test(m)) return new Error('Sem permissão no banco. Rode o bloco 6 (permissões) no SQL Editor do Supabase.');
+  if (/Failed to fetch|NetworkError/i.test(m)) return new Error('Sem conexão com o servidor. Verifique a internet.');
+  if (/JWT|token/i.test(m)) return new Error('Sua sessão expirou. Clique em Sair e entre de novo.');
+  return new Error(m);
+};
 // Conferência: usa o login do Supabase Auth + RLS (só quem está em comb_conferentes enxerga os dados).
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import type { Abastecimento, ConferenciaApi, Evento, QuemDirigia, TabelaCadastro } from './tipos';
@@ -28,7 +36,7 @@ export const conferenciaApi: ConferenciaApi = {
     let q = supabaseBrowser().from('comb_v_abastecimentos').select('*').order('data_hora', { ascending: false }).limit(300);
     if (filtro === 'pendente') q = q.eq('status', 'pendente');
     const { data, error } = await q;
-    if (error) throw error;
+    if (error) throw erroClaro(error);
     return (data ?? []) as Abastecimento[];
   },
 
@@ -53,7 +61,7 @@ export const conferenciaApi: ConferenciaApi = {
     const { data, error } = await supabaseBrowser().rpc('comb_conferir', {
       p_id: id, p_acao: acao, p_litros: litros, p_valor: valor, p_obs: obs,
     });
-    if (error) return { status: 'erro', mensagem: error.message };
+    if (error) return { status: 'erro', mensagem: erroClaro(error).message };
     return data;
   },
 
@@ -84,7 +92,7 @@ export const conferenciaApi: ConferenciaApi = {
     const sel = tabela === 'comb_precos' ? '*, posto:comb_postos(nome)' : '*';
     const ordem = tabela === 'comb_veiculos' ? 'placa' : tabela === 'comb_precos' ? 'vigente_desde' : 'nome';
     const { data, error } = await sb.from(tabela).select(sel).order(ordem, { ascending: tabela !== 'comb_precos' });
-    if (error) throw error;
+    if (error) throw erroClaro(error);
     return (data ?? []) as unknown as Record<string, unknown>[];
   },
 

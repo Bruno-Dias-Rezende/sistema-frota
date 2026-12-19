@@ -97,6 +97,7 @@ function Fila({ api }: { api: ConferenciaApi }) {
   const [erro, setErro] = useState<string | null>(null);
 
   const carregar = useCallback(async (manterSel?: number | null) => {
+    setErro(null);
     try {
       const l = await api.fila(filtro);
       // pendentes com alerta grave primeiro; dentro do grupo, o mais antigo primeiro
@@ -108,7 +109,8 @@ function Fila({ api }: { api: ConferenciaApi }) {
         return alvo && l.some((x) => x.id === alvo) ? alvo : l[0]?.id ?? null;
       });
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Erro ao carregar');
+      setErro(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? 'Erro ao carregar'));
+      setItens([]);
     }
   }, [api, filtro]);
 
@@ -135,7 +137,7 @@ function Fila({ api }: { api: ConferenciaApi }) {
         </div>
         {erro && <p className="c-erro">{erro}</p>}
         {!itens && <p className="c-muted c-pad">Carregando…</p>}
-        {itens?.length === 0 && <p className="c-muted c-pad">Nada pendente. 🎉</p>}
+        {itens?.length === 0 && !erro && <p className="c-muted c-pad">Nada pendente. 🎉</p>}
         <ul>
           {itens?.map((a) => {
             const grave = a.alertas.some((x) => ALERTAS[x]?.grave);
@@ -214,6 +216,9 @@ function Detalhe({ api, a, onFeito }: { api: ConferenciaApi; a: Abastecimento; o
           <div>
             <h2>{placaFmt(a.placa)} <small>{a.modelo}</small></h2>
             <p className="c-muted">{a.motorista_nome} · {dataHora(a.data_hora)} · #{a.id}</p>
+            {a.criado_em && new Date(a.criado_em).getTime() - new Date(a.data_hora).getTime() > 10 * 60000 && (
+              <p className="c-offline">Registrado sem internet · chegou ao sistema em {dataHora(a.criado_em)}</p>
+            )}
           </div>
           <span className={`c-st c-st-${a.status}`}>{NOME_STATUS[a.status]}</span>
         </div>
@@ -430,8 +435,14 @@ function Cadastros({ api }: { api: ConferenciaApi }) {
 
   const carregar = useCallback(async () => {
     setLinhas(null);
-    setLinhas(await api.listar(tab));
-    if (tab === 'comb_precos') setPostos(await api.listar('comb_postos'));
+    setErro(null);
+    try {
+      setLinhas(await api.listar(tab));
+      if (tab === 'comb_precos') setPostos(await api.listar('comb_postos'));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao carregar');
+      setLinhas([]);
+    }
   }, [api, tab]);
   useEffect(() => { carregar(); setEdit(null); setBusca(''); }, [carregar]);
 
@@ -524,6 +535,7 @@ function Cadastros({ api }: { api: ConferenciaApi }) {
         </div>
       )}
 
+      {erro && !edit && <p className="c-erro">{erro}</p>}
       {!linhas ? <p className="c-muted">Carregando…</p> : (
         <div className="c-tabela-wrap">
           <table className="c-tabela">

@@ -109,8 +109,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
           p_precisao: typeof d.precisao === 'number' ? Math.round(d.precisao) : null,
           p_foto_path: caminho,
           p_data_hora: d.dataHora || null,
+          p_id_cliente: typeof d.idCliente === 'string' && /^[0-9a-f-]{36}$/i.test(d.idCliente) ? d.idCliente : null,
         });
-        if (r.status !== 'ok') await apagarFoto(caminho);
+        if (r.status !== 'ok' || r.duplicado) await apagarFoto(caminho);
         return json(r);
       }
 
