@@ -4,21 +4,21 @@ App web para celular (motorista) e tela de conferência (escritório). Next.js n
 
 | Endereço | Quem usa | O que faz |
 |---|---|---|
-| `/m/combustivel` | Motorista (celular) | 4 primeiros dígitos do CPF no 1º acesso, confirma o veículo, KM, valor, posto pelo GPS e foto da bomba |
+| `/m/combustivel` | Motorista (celular) | 4 primeiros dígitos do CPF no 1º acesso, confirma o veículo, KM, litros, valor, posto pelo GPS e foto da bomba |
 | `/conferencia` | Conferente | Fila com foto + alertas, leitura de litros/valor da foto e OK; multas; celulares e trocas; cadastros |
 | `/` | Todos | Tela inicial com os dois acessos |
 
 ## Regras principais
-- KM e valor digitados pelo motorista são **inteiros** (123 km, R$ 349). O conferente digita litros e valor exatos lidos na foto.
+- KM, litros e valor digitados pelo motorista são **inteiros** (123 km, 52 L, R$ 349). O conferente digita litros e valor exatos lidos na foto.
 - Login: 4 primeiros dígitos do CPF. Se dois motoristas tiverem os mesmos 4, o sistema pede o 5º e o 6º só para eles. O celular fica salvo (cookie seguro, 1 ano). **Um celular ativo por motorista**; cada ativação aparece em "Celulares e trocas". 8 tentativas erradas por IP bloqueiam por 15 min.
 - Vínculo motorista × veículo: o app sempre pergunta "Você está no veículo X?". Se o motorista escolher outro veículo, o vínculo do anterior é encerrado e ele terá que escolher no próximo acesso. **Toda troca fica no histórico com início e fim**, e a aba Multas responde "quem dirigia a placa X no dia/hora Y".
 - Data/hora gravadas pelo sistema; GPS sugere o posto (raio configurável por posto); uma foto da bomba, tirada na hora, reduzida no celular (~300 KB) e com carimbo de data/hora.
 - Sem sinal: o registro fica guardado no celular e é enviado sozinho quando a internet volta.
-- Alertas automáticos: KM menor/salto alto, abasteceu de novo em < 3 h, valor maior que o tanque, posto fora da lista, GPS longe do posto, sem GPS, posto sem preço, veículo assumido de outro motorista nas últimas 24 h, CNH vencida. Na conferência: preço/litro acima da tabela, litros acima do tanque, valor da bomba ≠ digitado, km/l fora da faixa.
+- Alertas automáticos: KM menor/salto alto, abasteceu de novo em < 3 h, valor maior que o tanque, posto fora da lista, GPS longe do posto, sem GPS, posto sem preço, veículo assumido de outro motorista nas últimas 24 h, CNH vencida. Litros acima do tanque e valor ÷ litros acima da tabela (+5%). Na conferência: preço/litro acima da tabela, litros da foto ≠ digitado, litros acima do tanque, valor da bomba ≠ digitado, km/l fora da faixa.
 - Conferente: Aprovar (com litros e valor da foto), Pedir correção (volta para o motorista com a mensagem) ou Recusar (com motivo). Tudo fica no histórico do registro.
 
 ## Como colocar no ar
-1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode `supabase/migrations/0001_combustivel.sql`.
+1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql` e `0002_litros_motorista.sql` (cada uma uma única vez).
    Para testar com dados fictícios, rode também `supabase/seed_combustivel_exemplo.sql` (só no banco de teste).
 2. **Conferente:** Authentication → Users → Add user → e-mail `carolina@usuarios.arizona.local` (ou um e-mail real) e senha. Depois, no SQL Editor:
    ```sql

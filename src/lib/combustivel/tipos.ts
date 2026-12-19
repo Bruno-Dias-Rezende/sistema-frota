@@ -24,13 +24,14 @@ export type Sessao =
       status: 'ok';
       motorista: { id: string; nome: string; cnh_vencida: boolean };
       veiculo: VeiculoVinculado | null;
-      correcoes: { id: number; data_hora: string; km: number; valor: number; obs: string | null }[];
+      correcoes: { id: number; data_hora: string; km: number; valor: number; litros: number | null; obs: string | null }[];
       ultimos: {
         id: number;
         data_hora: string;
         placa: string;
         km: number;
         valor: number;
+        litros: number | null;
         status: StatusAbastecimento;
         posto: string | null;
       }[];
@@ -61,6 +62,7 @@ export type NovoAbastecimento = {
   veiculoId: string;
   km: number;
   valor: number;
+  litros: number;
   postoId: string | null;
   postoInformado: string | null;
   postoSugeridoGps: boolean;
@@ -81,7 +83,7 @@ export interface MotoristaApi {
   assumir(veiculoId: string): Promise<Resp<{ mudou: boolean; tirou_de?: boolean }>>;
   postos(lat: number | null, lng: number | null): Promise<Resp<{ postos: PostoProximo[] }>>;
   registrar(a: NovoAbastecimento): Promise<Resp<{ id: number; alertas: string[]; litros_estimados: number | null }>>;
-  corrigir(id: number, km: number, valor: number, foto: Blob | null): Promise<Resp>;
+  corrigir(id: number, km: number, valor: number, litros: number, foto: Blob | null): Promise<Resp>;
 }
 
 // ---------------------------------------------------------------- conferência
@@ -110,6 +112,7 @@ export type Abastecimento = {
   km: number;
   km_anterior: number | null;
   valor_informado: number;
+  litros_informado: number | null;
   posto_id: string | null;
   posto_nome: string | null;
   posto_cidade: string | null;
@@ -173,6 +176,8 @@ export const ALERTAS: Record<string, { texto: string; grave: boolean }> = {
   SEM_GPS: { texto: 'Sem localização (GPS desligado)', grave: false },
   POSTO_SEM_PRECO: { texto: 'Posto sem preço cadastrado', grave: false },
   VEICULO_TROCADO_HOJE: { texto: 'Assumiu o veículo de outro motorista nas últimas 24 h', grave: false },
+  PRECO_DIGITADO_ACIMA_TABELA: { texto: 'Valor ÷ litros digitados acima da tabela do posto', grave: false },
+  LITROS_DIFERENTE_DO_DIGITADO: { texto: 'Litros da bomba diferentes do digitado', grave: false },
   CNH_VENCIDA: { texto: 'CNH vencida', grave: true },
   DATA_HORA_SUSPEITA: { texto: 'Data/hora do celular fora do normal', grave: true },
   PRECO_ACIMA_TABELA: { texto: 'Preço por litro acima da tabela do posto', grave: true },

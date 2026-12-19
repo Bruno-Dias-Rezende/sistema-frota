@@ -81,7 +81,7 @@ function semente(veic: string, mot: string, hAtras: number, km: number, valor: n
   fotos.set(path, '');
   const ab: Ab = {
     id, data_hora: horasAtras(hAtras), motorista_id: mot, veiculo_id: veic, combustivel: v.combustivel, km, km_anterior: km - Math.round(litrosFoto * 9.3),
-    valor_informado: valor, posto_id: posto, posto_informado: posto ? null : 'Auto Posto Beira Rio - Porto Grande', posto_sugerido_gps: !!posto && !alertas.includes('GPS_LONGE_POSTO'),
+    valor_informado: valor, litros_informado: Math.floor(litrosFoto), posto_id: posto, posto_informado: posto ? null : 'Auto Posto Beira Rio - Porto Grande', posto_sugerido_gps: !!posto && !alertas.includes('GPS_LONGE_POSTO'),
     distancia_posto_m: posto ? (alertas.includes('GPS_LONGE_POSTO') ? 4200 : 38) : null, lat: 0.036, lng: -51.07, foto_path: path,
     preco_tabela: pt, litros_estimados: pt ? +(valor / pt).toFixed(2) : null, status, litros: null, valor: null, preco_litro: null, kml: null,
     alertas, obs_conferente: null, conferido_em: null, historico: [], ...extra,
@@ -116,9 +116,9 @@ export const mockMotorista: MotoristaApi = {
       status: 'ok',
       motorista: { id: m.id, nome: m.nome, cnh_vencida: m.cnh_validade < new Date().toISOString().slice(0, 10) },
       veiculo: v ? { id: v.id, placa: v.placa, modelo: v.modelo, combustivel: v.combustivel, km_atual: v.km_atual, desde: '' } : null,
-      correcoes: abastecimentos.filter((a) => a.motorista_id === m.id && a.status === 'correcao').map((a) => ({ id: a.id, data_hora: a.data_hora, km: a.km, valor: a.valor_informado, obs: a.obs_conferente })),
+      correcoes: abastecimentos.filter((a) => a.motorista_id === m.id && a.status === 'correcao').map((a) => ({ id: a.id, data_hora: a.data_hora, km: a.km, valor: a.valor_informado, litros: a.litros_informado, obs: a.obs_conferente })),
       ultimos: abastecimentos.filter((a) => a.motorista_id === m.id).sort((a, b) => b.data_hora.localeCompare(a.data_hora)).slice(0, 5).map((a) => ({
-        id: a.id, data_hora: a.data_hora, placa: veiculos.find((v) => v.id === a.veiculo_id)!.placa, km: a.km, valor: a.valor_informado, status: a.status,
+        id: a.id, data_hora: a.data_hora, placa: veiculos.find((v) => v.id === a.veiculo_id)!.placa, km: a.km, valor: a.valor_informado, litros: a.litros_informado, status: a.status,
         posto: postos.find((p) => p.id === a.posto_id)?.nome ?? a.posto_informado,
       })),
     };
@@ -181,13 +181,15 @@ export const mockMotorista: MotoristaApi = {
     if (a.km <= base) alertas.push('KM_MENOR_QUE_ANTERIOR'); else if (a.km - base > 1500) alertas.push('KM_SALTO_ALTO');
     if (ant && Date.now() - new Date(ant.data_hora).getTime() < 3 * 3600e3) alertas.push('INTERVALO_CURTO');
     if (a.valor > v.tanque_litros * (pt ?? 8) * 1.15) alertas.push('VALOR_ACIMA_TANQUE');
+    if (a.litros > v.tanque_litros * 1.05) alertas.push('LITROS_ACIMA_TANQUE');
+    if (pt && a.valor / a.litros > pt * 1.05) alertas.push('PRECO_DIGITADO_ACIMA_TABELA');
     const h = historico.find((x) => x.veiculo_id === v.id && x.motorista_id === eu && !x.fim);
     if (h && Date.now() - new Date(h.inicio).getTime() < 24 * 3600e3 && historico.some((x) => x.veiculo_id === v.id && x.motorista_id !== eu && x.fim === h.inicio)) alertas.push('VEICULO_TROCADO_HOJE');
     const id = ++seqAb;
     const path = `demo/${id}.jpg`;
     fotos.set(path, URL.createObjectURL(a.foto));
     abastecimentos.push({
-      id, data_hora: new Date().toISOString(), motorista_id: eu, veiculo_id: v.id, combustivel: v.combustivel, km: a.km, km_anterior: base, valor_informado: a.valor,
+      id, data_hora: new Date().toISOString(), motorista_id: eu, veiculo_id: v.id, combustivel: v.combustivel, km: a.km, km_anterior: base, valor_informado: a.valor, litros_informado: a.litros,
       posto_id: a.postoId, posto_informado: a.postoInformado, posto_sugerido_gps: a.postoSugeridoGps, distancia_posto_m: a.postoId === 'p1' ? 42 : null,
       lat: a.lat, lng: a.lng, foto_path: path, preco_tabela: pt, litros_estimados: pt ? +(a.valor / pt).toFixed(2) : null, status: 'pendente',
       litros: null, valor: null, preco_litro: null, kml: null, alertas, obs_conferente: null, conferido_em: null, historico: [],
@@ -195,12 +197,12 @@ export const mockMotorista: MotoristaApi = {
     if (a.km > v.km_atual) v.km_atual = a.km;
     return { status: 'ok', id, alertas, litros_estimados: pt ? +(a.valor / pt).toFixed(2) : null };
   },
-  async corrigir(id, km, valor, foto) {
+  async corrigir(id, km, valor, litros, foto) {
     await espera(500);
     const a = abastecimentos.find((x) => x.id === id && x.motorista_id === tokenMotorista);
     if (!a || a.status !== 'correcao') return { status: 'erro', mensagem: 'Registro não está aguardando correção.' };
     a.historico.push({ acao: 'corrigido_pelo_motorista', antes: { km: a.km, valor: a.valor_informado } });
-    a.km = km; a.valor_informado = valor; a.status = 'pendente';
+    a.km = km; a.valor_informado = valor; a.litros_informado = litros; a.status = 'pendente';
     if (foto) { const p = `demo/${id}-c.jpg`; fotos.set(p, URL.createObjectURL(foto)); a.foto_path = p; }
     return { status: 'ok' };
   },
@@ -261,6 +263,7 @@ export const mockConferencia: ConferenciaApi = {
       if (a.preco_tabela && a.preco_litro > a.preco_tabela * 1.02) a.alertas.push('PRECO_ACIMA_TABELA');
       if (litros > v.tanque_litros * 1.05) a.alertas.push('LITROS_ACIMA_TANQUE');
       if (Math.abs(valor - a.valor_informado) > 1.5) a.alertas.push('VALOR_DIFERENTE_DO_DIGITADO');
+      if (a.litros_informado && Math.abs(litros - a.litros_informado) > 1.5) a.alertas.push('LITROS_DIFERENTE_DO_DIGITADO');
       const kmAnt = await this.kmAnteriorAprovado(a.veiculo_id, a.data_hora);
       if (kmAnt && a.km > kmAnt) { a.kml = +((a.km - kmAnt) / litros).toFixed(2); if (a.kml < v.kml_min || a.kml > v.kml_max) a.alertas.push('KML_FORA_DA_FAIXA'); }
     }

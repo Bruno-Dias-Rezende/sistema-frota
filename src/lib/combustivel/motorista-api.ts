@@ -29,9 +29,9 @@ export const motoristaApi: MotoristaApi = {
     if (r.status >= 500) throw new Error('servidor');
     return r.json();
   },
-  async corrigir(id, km, valor, foto) {
+  async corrigir(id, km, valor, litros, foto) {
     const fd = new FormData();
-    fd.append('dados', JSON.stringify({ id, km, valor }));
+    fd.append('dados', JSON.stringify({ id, km, valor, litros }));
     if (foto) fd.append('foto', foto, 'bomba.jpg');
     const r = await fetch('/api/m/corrigir', { method: 'POST', body: fd, credentials: 'same-origin' });
     if (r.status >= 500) throw new Error('servidor');
