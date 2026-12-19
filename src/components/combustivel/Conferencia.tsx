@@ -214,6 +214,9 @@ function Detalhe({ api, a, onFeito }: { api: ConferenciaApi; a: Abastecimento; o
           <div>
             <h2>{placaFmt(a.placa)} <small>{a.modelo}</small></h2>
             <p className="c-muted">{a.motorista_nome} · {dataHora(a.data_hora)} · #{a.id}</p>
+            {a.criado_em && new Date(a.criado_em).getTime() - new Date(a.data_hora).getTime() > 10 * 60000 && (
+              <p className="c-offline">Registrado sem internet · chegou ao sistema em {dataHora(a.criado_em)}</p>
+            )}
           </div>
           <span className={`c-st c-st-${a.status}`}>{NOME_STATUS[a.status]}</span>
         </div>

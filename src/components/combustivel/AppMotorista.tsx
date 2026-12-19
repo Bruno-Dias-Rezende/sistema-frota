@@ -6,6 +6,7 @@ import { NOME_COMBUSTIVEL, NOME_STATUS, dataHora, distancia, numero, placaFmt, p
 import { comprimirFoto } from '@/lib/combustivel/foto';
 import { filaOffline } from '@/lib/combustivel/fila-offline';
 import { MARCA } from '@/lib/marca';
+import { agendarEnvioSegundoPlano, ativarOffline, novoIdCliente, postosGuardados, postosOffline, sessaoGuardada } from '@/lib/combustivel/offline';
 
 type SessaoOk = Extract<Sessao, { status: 'ok' }>;
 type Tela =
@@ -26,6 +27,8 @@ export default function AppMotorista({ api }: { api: MotoristaApi }) {
   const [sessao, setSessao] = useState<SessaoOk | null>(null);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro' | 'info'; texto: string } | null>(null);
   const [naFila, setNaFila] = useState(0);
+  const [online, setOnline] = useState(true);
+  const enviandoFila = useRef(false);
 
   const avisar = useCallback((tipo: 'ok' | 'erro' | 'info', texto: string) => {
     setAviso({ tipo, texto });
@@ -36,20 +39,31 @@ export default function AppMotorista({ api }: { api: MotoristaApi }) {
     try {
       const s = await api.sessao();
       if (s.status !== 'ok') {
+        sessaoGuardada.gravar(null);
         setSessao(null);
         setTela({ t: 'login' });
         return;
       }
+      sessaoGuardada.gravar(s);
       setSessao(s);
       setTela(s.veiculo ? { t: 'inicio' } : { t: 'veiculos' });
     } catch {
-      setTela({ t: 'login' });
-      avisar('erro', 'Sem conexão. Tente de novo em instantes.');
+      // sem internet: usa a cópia guardada no celular para deixar registrar mesmo assim
+      const guardada = sessaoGuardada.ler();
+      if (guardada) {
+        setSessao(guardada);
+        setTela(guardada.veiculo ? { t: 'inicio' } : { t: 'veiculos' });
+      } else {
+        setTela({ t: 'login' });
+        avisar('erro', 'Sem conexão. No primeiro acesso é preciso internet.');
+      }
     }
   }, [api, avisar]);
 
   // envia o que ficou guardado sem sinal
   const enviarFila = useCallback(async () => {
+    if (enviandoFila.current) return;
+    enviandoFila.current = true;
     try {
       const itens = await filaOffline.listar();
       setNaFila(itens.length);
@@ -66,15 +80,32 @@ export default function AppMotorista({ api }: { api: MotoristaApi }) {
       setNaFila((await filaOffline.listar()).length);
     } catch {
       /* IndexedDB indisponível (modo privado): ignora */
+    } finally {
+      enviandoFila.current = false;
     }
   }, [api, avisar]);
 
   useEffect(() => {
     carregar();
     enviarFila();
-    const on = () => enviarFila();
+    ativarOffline();
+    setOnline(navigator.onLine);
+    const on = () => { setOnline(true); enviarFila(); };
+    const off = () => setOnline(false);
+    const visivel = () => document.visibilityState === 'visible' && navigator.onLine && enviarFila();
+    const msgSW = (e: MessageEvent) => e.data?.tipo === 'fila-atualizada' && filaOffline.listar().then((l) => setNaFila(l.length)).catch(() => {});
+    const timer = window.setInterval(() => navigator.onLine && enviarFila(), 60000);
     window.addEventListener('online', on);
-    return () => window.removeEventListener('online', on);
+    window.addEventListener('offline', off);
+    document.addEventListener('visibilitychange', visivel);
+    navigator.serviceWorker?.addEventListener('message', msgSW);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+      document.removeEventListener('visibilitychange', visivel);
+      navigator.serviceWorker?.removeEventListener('message', msgSW);
+      window.clearInterval(timer);
+    };
   }, [carregar, enviarFila]);
 
   const sair = async () => {
@@ -91,9 +122,11 @@ export default function AppMotorista({ api }: { api: MotoristaApi }) {
       </header>
 
       {aviso && <div className={`m-aviso m-aviso-${aviso.tipo}`} role="status">{aviso.texto}</div>}
+      {!online && <div className="m-aviso m-aviso-offline">Sem internet. Você pode registrar normalmente: o envio acontece quando o sinal voltar.</div>}
       {naFila > 0 && (
-        <div className="m-aviso m-aviso-info">
-          {naFila} abastecimento(s) guardado(s) no celular. Será enviado quando tiver internet.
+        <div className="m-aviso m-aviso-fila">
+          <span>⏳ <b>{naFila} abastecimento{naFila > 1 ? 's' : ''}</b> aguardando envio. Não apague o app nem limpe o navegador.</span>
+          {online && <button className="m-link" onClick={enviarFila}>Enviar agora</button>}
         </div>
       )}
 
@@ -133,7 +166,10 @@ export default function AppMotorista({ api }: { api: MotoristaApi }) {
             }}
             onEnviado={(offline, resumo) => {
               setTela({ t: 'enviado', offline, resumo });
-              if (offline) filaOffline.listar().then((l) => setNaFila(l.length)).catch(() => {});
+              if (offline) {
+                filaOffline.listar().then((l) => setNaFila(l.length)).catch(() => {});
+                agendarEnvioSegundoPlano();
+              }
               else api.sessao().then((s) => s.status === 'ok' && setSessao(s));
             }}
           />
@@ -334,7 +370,7 @@ function Veiculos({
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    api.veiculos().then((r) => (r.status === 'ok' ? setLista(r.veiculos) : setErro(r.mensagem ?? 'Erro ao carregar'))).catch(() => setErro('Sem conexão.'));
+    api.veiculos().then((r) => (r.status === 'ok' ? setLista(r.veiculos) : setErro(r.mensagem ?? 'Erro ao carregar'))).catch(() => setErro('Sem internet. Para trocar de veículo é preciso sinal; para abastecer no seu veículo atual, volte e toque em Sim.'));
   }, [api]);
 
   const filtrada = useMemo(() => {
@@ -435,6 +471,7 @@ function Abastecer({
   const [posto, setPosto] = useState<PostoProximo | null>(null);
   const [sugerido, setSugerido] = useState(false);
   const [escolherPosto, setEscolherPosto] = useState(false);
+  const [postosOfflineAtivo, setPostosOffline] = useState(false);
   const [outroPosto, setOutroPosto] = useState<string | null>(null);
   const [foto, setFoto] = useState<Blob | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
@@ -443,6 +480,7 @@ function Abastecer({
   const [erro, setErro] = useState<string | null>(null);
   const [confirmarKm, setConfirmarKm] = useState<string | null>(null);
   const horaInicio = useRef(new Date().toISOString());
+  const idCliente = useRef(novoIdCliente());
   const inputFoto = useRef<HTMLInputElement>(null);
 
   const kmN = Number(km || 0);
@@ -452,22 +490,29 @@ function Abastecer({
   // GPS → postos próximos
   useEffect(() => {
     let vivo = true;
+    const aplicar = (lista: PostoProximo[]) => {
+      setPostos(lista);
+      const perto = lista.find((p) => p.dentro_raio);
+      if (perto) {
+        setPosto(perto);
+        setSugerido(true);
+      } else {
+        setEscolherPosto(true);
+      }
+    };
     const buscarPostos = async (lat: number | null, lng: number | null) => {
       try {
         const r = await api.postos(lat, lng);
         if (!vivo) return;
         if (r.status === 'sem_sessao') return onSemSessao();
-        if (r.status !== 'ok') return;
-        setPostos(r.postos);
-        const perto = r.postos.find((p) => p.dentro_raio);
-        if (perto) {
-          setPosto(perto);
-          setSugerido(true);
-        } else {
-          setEscolherPosto(true);
-        }
+        if (r.status !== 'ok') throw new Error(r.mensagem);
+        postosGuardados.gravar(v.combustivel, r.postos);
+        aplicar(r.postos);
       } catch {
-        if (vivo) setPostos([]);
+        // sem internet: lista guardada no celular, com a distância calculada pelo GPS (que funciona offline)
+        if (!vivo) return;
+        setPostosOffline(true);
+        aplicar(postosOffline(lat, lng) ?? []);
       }
     };
     if (!('geolocation' in navigator)) {
@@ -491,7 +536,7 @@ function Abastecer({
     return () => {
       vivo = false;
     };
-  }, [api, onSemSessao]);
+  }, [api, onSemSessao, v.combustivel]);
 
   useEffect(() => () => { if (fotoUrl) URL.revokeObjectURL(fotoUrl); }, [fotoUrl]);
 
@@ -536,9 +581,23 @@ function Abastecer({
       lng: gps.lng ?? null,
       precisao: gps.precisao ?? null,
       dataHora: horaInicio.current,
+      idCliente: idCliente.current,
       foto: foto!,
     };
     const resumo = { placa: v.placa, km: kmN, litros: litrosN, valor: valorN, posto: posto?.nome ?? outroPosto ?? '' };
+    const guardarNoCelular = async () => {
+      try {
+        await filaOffline.adicionar(dados);
+        onEnviado(true, resumo);
+      } catch {
+        setErro('Sem conexão e não foi possível guardar no celular. Tente de novo.');
+      }
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      await guardarNoCelular();
+      setEnviando(false);
+      return;
+    }
     try {
       const r = await api.registrar(dados);
       if (r.status === 'ok') return onEnviado(false, resumo);
@@ -546,13 +605,8 @@ function Abastecer({
       if (r.mensagem?.includes('vinculado')) return onVinculoMudou();
       setErro(r.mensagem ?? 'Não foi possível enviar.');
     } catch {
-      // sem sinal: guarda no celular
-      try {
-        await filaOffline.adicionar(dados);
-        return onEnviado(true, resumo);
-      } catch {
-        setErro('Sem conexão e não foi possível guardar no celular. Tente de novo.');
-      }
+      // sem sinal (ou sinal muito fraco): guarda no celular e envia depois, sem duplicar
+      await guardarNoCelular();
     } finally {
       setEnviando(false);
     }
@@ -633,6 +687,7 @@ function Abastecer({
         <div className="m-passo-n">4</div>
         <span className="m-rotulo">Posto</span>
         {postos === null && <p className="m-dica"><span className="m-spinner m-spinner-p" /> Buscando sua localização…</p>}
+        {postosOfflineAtivo && <p className="m-dica">Sem internet: lista de postos guardada no celular.</p>}
         {gps.estado === 'negado' && <p className="m-dica">Localização bloqueada. Escolha o posto na lista (ative o GPS para agilizar da próxima vez).</p>}
 
         {posto && !escolherPosto && (

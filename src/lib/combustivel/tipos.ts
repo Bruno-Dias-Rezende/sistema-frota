@@ -51,6 +51,9 @@ export type VeiculoLista = {
 
 export type PostoProximo = {
   id: string;
+  lat?: number | null;
+  lng?: number | null;
+  raio_m?: number | null;
   nome: string;
   cidade: string | null;
   distancia_m: number | null;
@@ -70,6 +73,7 @@ export type NovoAbastecimento = {
   lng: number | null;
   precisao: number | null;
   dataHora: string; // ISO, hora do celular no momento do registro
+  idCliente: string; // código único gerado no celular (evita duplicar no reenvio)
   foto: Blob;
 };
 
@@ -82,7 +86,7 @@ export interface MotoristaApi {
   veiculos(): Promise<Resp<{ veiculos: VeiculoLista[] }>>;
   assumir(veiculoId: string): Promise<Resp<{ mudou: boolean; tirou_de?: boolean }>>;
   postos(lat: number | null, lng: number | null): Promise<Resp<{ postos: PostoProximo[] }>>;
-  registrar(a: NovoAbastecimento): Promise<Resp<{ id: number; alertas: string[]; litros_estimados: number | null }>>;
+  registrar(a: NovoAbastecimento): Promise<Resp<{ id: number; alertas: string[]; litros_estimados?: number | null; duplicado?: boolean }>>;
   corrigir(id: number, km: number, valor: number, litros: number, foto: Blob | null): Promise<Resp>;
 }
 
@@ -100,6 +104,7 @@ export const NOME_STATUS: Record<StatusAbastecimento, string> = {
 export type Abastecimento = {
   id: number;
   data_hora: string;
+  criado_em: string;
   motorista_id: string;
   motorista_nome: string;
   veiculo_id: string;

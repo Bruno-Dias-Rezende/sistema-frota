@@ -69,6 +69,7 @@ const historico: Hist[] = [...vinculos].map(([v, m]) => ({ veiculo_id: v, motori
 const eventos: Evento[] = [];
 const fotos = new Map<string, string>();
 let seqAb = 100;
+const idsCliente = new Map<string, number>();
 
 const preco = (posto: string, comb: Combustivel) => precos.filter((p) => p.posto_id === posto && p.combustivel === comb).sort((a, b) => b.vigente_desde.localeCompare(a.vigente_desde))[0]?.preco ?? null;
 
@@ -80,7 +81,7 @@ function semente(veic: string, mot: string, hAtras: number, km: number, valor: n
   const path = `demo/${id}.jpg`;
   fotos.set(path, '');
   const ab: Ab = {
-    id, data_hora: horasAtras(hAtras), motorista_id: mot, veiculo_id: veic, combustivel: v.combustivel, km, km_anterior: km - Math.round(litrosFoto * 9.3),
+    id, data_hora: horasAtras(hAtras), criado_em: horasAtras(hAtras), motorista_id: mot, veiculo_id: veic, combustivel: v.combustivel, km, km_anterior: km - Math.round(litrosFoto * 9.3),
     valor_informado: valor, litros_informado: Math.floor(litrosFoto), posto_id: posto, posto_informado: posto ? null : 'Auto Posto Beira Rio - Porto Grande', posto_sugerido_gps: !!posto && !alertas.includes('GPS_LONGE_POSTO'),
     distancia_posto_m: posto ? (alertas.includes('GPS_LONGE_POSTO') ? 4200 : 38) : null, lat: 0.036, lng: -51.07, foto_path: path,
     preco_tabela: pt, litros_estimados: pt ? +(valor / pt).toFixed(2) : null, status, litros: null, valor: null, preco_litro: null, kml: null,
@@ -94,7 +95,7 @@ semente('v2', 'm2', 30, 63480, 420, 'p2', [], 63.4, 'aprovado', { litros: 63.4, 
 semente('v3', 'm4', 5, 210400, 1650, 'p3', [], 247.1);
 semente('v2', 'm2', 3, 64110, 410, 'p1', [], 61.8);
 semente('v5', 'm5', 2, 120870, 650, 'p1', ['VALOR_ACIMA_TANQUE', 'GPS_LONGE_POSTO'], 97.0);
-semente('v4', 'm3', 1.5, 31200, 280, null, ['POSTO_FORA_LISTA', 'CNH_VENCIDA'], 40.6);
+semente('v4', 'm3', 1.5, 31200, 280, null, ['POSTO_FORA_LISTA', 'CNH_VENCIDA'], 40.6, 'pendente', { criado_em: horasAtras(0.3) });
 
 // ------------------------------------------------------------------ motorista
 let tokenMotorista: string | null = null;
@@ -170,6 +171,8 @@ export const mockMotorista: MotoristaApi = {
   async registrar(a: NovoAbastecimento) {
     await espera(700);
     const eu = tokenMotorista!;
+    const repetido = idsCliente.get(a.idCliente);
+    if (repetido) return { status: 'ok', id: repetido, alertas: [], duplicado: true };
     if (vinculos.get(a.veiculoId) !== eu) return { status: 'erro', mensagem: 'Este veículo não está mais vinculado a você. Confirme o veículo novamente.' };
     const v = veiculos.find((x) => x.id === a.veiculoId)!;
     const ant = abastecimentos.filter((x) => x.veiculo_id === v.id && x.status !== 'recusado').sort((x, y) => y.data_hora.localeCompare(x.data_hora))[0];
@@ -189,12 +192,13 @@ export const mockMotorista: MotoristaApi = {
     const path = `demo/${id}.jpg`;
     fotos.set(path, URL.createObjectURL(a.foto));
     abastecimentos.push({
-      id, data_hora: new Date().toISOString(), motorista_id: eu, veiculo_id: v.id, combustivel: v.combustivel, km: a.km, km_anterior: base, valor_informado: a.valor, litros_informado: a.litros,
+      id, data_hora: a.dataHora || new Date().toISOString(), criado_em: new Date().toISOString(), motorista_id: eu, veiculo_id: v.id, combustivel: v.combustivel, km: a.km, km_anterior: base, valor_informado: a.valor, litros_informado: a.litros,
       posto_id: a.postoId, posto_informado: a.postoInformado, posto_sugerido_gps: a.postoSugeridoGps, distancia_posto_m: a.postoId === 'p1' ? 42 : null,
       lat: a.lat, lng: a.lng, foto_path: path, preco_tabela: pt, litros_estimados: pt ? +(a.valor / pt).toFixed(2) : null, status: 'pendente',
       litros: null, valor: null, preco_litro: null, kml: null, alertas, obs_conferente: null, conferido_em: null, historico: [],
     });
     if (a.km > v.km_atual) v.km_atual = a.km;
+    if (a.idCliente) idsCliente.set(a.idCliente, id);
     return { status: 'ok', id, alertas, litros_estimados: pt ? +(a.valor / pt).toFixed(2) : null };
   },
   async corrigir(id, km, valor, litros, foto) {
