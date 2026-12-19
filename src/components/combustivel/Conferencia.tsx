@@ -189,6 +189,7 @@ function Detalhe({ api, a, onFeito }: { api: ConferenciaApi; a: Abastecimento; o
   const kml = l && kmAnt && a.km > kmAnt ? (a.km - kmAnt) / l : null;
   const kmlFora = kml != null && ((a.kml_min != null && kml < a.kml_min) || (a.kml_max != null && kml > a.kml_max));
   const difValor = v != null ? v - a.valor_informado : null;
+  const difLitros = l != null && a.litros_informado ? l - a.litros_informado : null;
 
   const executar = async (tipo: 'aprovado' | 'correcao' | 'recusado') => {
     setErro(null);
@@ -230,7 +231,7 @@ function Detalhe({ api, a, onFeito }: { api: ConferenciaApi; a: Abastecimento; o
           </dd></div>
           <div><dt>Combustível</dt><dd>{NOME_COMBUSTIVEL[a.combustivel]}<small className="c-bloco">tabela: {a.preco_tabela ? reais(a.preco_tabela, 3) + '/L' : 'sem preço'}</small></dd></div>
           <div><dt>KM</dt><dd>{numero(a.km)}<small className="c-bloco">anterior {numero(a.km_anterior)}{a.km_anterior ? ` · rodou ${numero(a.km - a.km_anterior)} km` : ''}</small></dd></div>
-          <div><dt>Valor digitado</dt><dd>{reais(a.valor_informado, 0)}<small className="c-bloco">≈ {numero(a.litros_estimados, 1)} L pela tabela · tanque {a.tanque_litros} L</small></dd></div>
+          <div><dt>Digitado pelo motorista</dt><dd>{a.litros_informado ? `${numero(a.litros_informado)} L · ` : ''}{reais(a.valor_informado, 0)}<small className="c-bloco">{a.litros_informado ? `≈ ${reais(a.valor_informado / a.litros_informado, 2)}/L · ` : `≈ ${numero(a.litros_estimados, 1)} L pela tabela · `}tanque {a.tanque_litros} L</small></dd></div>
         </dl>
 
         <div className="c-conf">
@@ -249,7 +250,7 @@ function Detalhe({ api, a, onFeito }: { api: ConferenciaApi; a: Abastecimento; o
               {difPreco != null && <small>{difPreco > 0 ? '+' : ''}{numero(difPreco, 1)}% da tabela</small>}</div>
             <div className={kmlFora ? 'ruim' : ''}><span>Consumo</span><b>{kml ? `${numero(kml, 2)} km/l` : '—'}</b>
               <small>{kmAnt === null ? 'sem abastecimento aprovado anterior' : a.kml_min ? `faixa ${numero(a.kml_min, 1)}–${numero(a.kml_max, 1)}` : ''}</small></div>
-            <div className={difValor != null && Math.abs(difValor) > 1.5 ? 'ruim' : ''}><span>Diferença do digitado</span><b>{difValor != null ? reais(difValor) : '—'}</b><small>motorista arredonda para baixo</small></div>
+            <div className={(difValor != null && Math.abs(difValor) > 1.5) || (difLitros != null && Math.abs(difLitros) > 1.5) ? 'ruim' : ''}><span>Diferença do digitado</span><b>{difValor != null ? reais(difValor) : '—'}</b><small>{difLitros != null ? `${difLitros > 0 ? '+' : ''}${numero(difLitros, 2)} L · ` : ''}motorista arredonda para baixo</small></div>
             <div className={l && l > a.tanque_litros ? 'ruim' : ''}><span>Tanque</span><b>{l ? `${numero((l / a.tanque_litros) * 100, 0)}%` : '—'}</b><small>dos {a.tanque_litros} L</small></div>
           </div>
         </div>

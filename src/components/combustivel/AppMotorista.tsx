@@ -14,8 +14,10 @@ type Tela =
   | { t: 'inicio' }
   | { t: 'veiculos' }
   | { t: 'abastecer' }
-  | { t: 'enviado'; offline: boolean; resumo: { placa: string; km: number; valor: number; posto: string } }
-  | { t: 'corrigir'; id: number; obs: string | null; km: number; valor: number };
+  | { t: 'enviado'; offline: boolean; resumo: Resumo }
+  | { t: 'corrigir'; id: number; obs: string | null; km: number; valor: number; litros: number | null };
+
+type Resumo = { placa: string; km: number; litros: number; valor: number; posto: string };
 
 const soDigitos = (s: string, max = 7) => s.replace(/\D/g, '').slice(0, max);
 
@@ -103,7 +105,7 @@ export default function AppMotorista({ api }: { api: MotoristaApi }) {
             s={sessao}
             onSim={() => setTela({ t: 'abastecer' })}
             onTrocar={() => setTela({ t: 'veiculos' })}
-            onCorrigir={(c) => setTela({ t: 'corrigir', id: c.id, obs: c.obs, km: c.km, valor: c.valor })}
+            onCorrigir={(c) => setTela({ t: 'corrigir', id: c.id, obs: c.obs, km: c.km, valor: c.valor, litros: c.litros })}
             onSair={sair}
           />
         )}
@@ -301,7 +303,7 @@ function Inicio({
               <li key={u.id}>
                 <div>
                   <b>{dataHora(u.data_hora)}</b> · {placaFmt(u.placa)}
-                  <small>{u.posto ?? '—'} · {numero(u.km)} km</small>
+                  <small>{u.posto ?? '—'} · {numero(u.km)} km{u.litros ? ` · ${u.litros} L` : ''}</small>
                 </div>
                 <div className="m-ult-dir">
                   <b>{reais(u.valor, 0)}</b>
@@ -420,13 +422,14 @@ function Abastecer({
   api: MotoristaApi;
   s: SessaoOk;
   onCancelar: () => void;
-  onEnviado: (offline: boolean, resumo: { placa: string; km: number; valor: number; posto: string }) => void;
+  onEnviado: (offline: boolean, resumo: Resumo) => void;
   onSemSessao: () => void;
   onVinculoMudou: () => void;
 }) {
   const v = s.veiculo!;
   const [km, setKm] = useState('');
   const [valor, setValor] = useState('');
+  const [litros, setLitros] = useState('');
   const [gps, setGps] = useState<{ estado: 'buscando' | 'ok' | 'negado' | 'indisponivel'; lat?: number; lng?: number; precisao?: number }>({ estado: 'buscando' });
   const [postos, setPostos] = useState<PostoProximo[] | null>(null);
   const [posto, setPosto] = useState<PostoProximo | null>(null);
@@ -444,6 +447,7 @@ function Abastecer({
 
   const kmN = Number(km || 0);
   const valorN = Number(valor || 0);
+  const litrosN = Number(litros || 0);
 
   // GPS → postos próximos
   useEffect(() => {
@@ -491,10 +495,11 @@ function Abastecer({
 
   useEffect(() => () => { if (fotoUrl) URL.revokeObjectURL(fotoUrl); }, [fotoUrl]);
 
-  const litrosEst = posto?.preco && valorN ? valorN / posto.preco : null;
+  const precoDigitado = litrosN && valorN ? valorN / litrosN : null;
+  const precoEstranho = !!(precoDigitado && posto?.preco && (precoDigitado > posto.preco * 1.08 || precoDigitado < posto.preco * 0.9));
   const kmRodados = kmN && v.km_atual ? kmN - v.km_atual : null;
   const postoOk = !!posto || (outroPosto !== null && outroPosto.trim().length >= 3);
-  const pronto = kmN > 0 && valorN > 0 && postoOk && !!foto && !processandoFoto;
+  const pronto = kmN > 0 && litrosN > 0 && valorN > 0 && postoOk && !!foto && !processandoFoto;
 
   const pegarFoto = async (f: File | undefined) => {
     if (!f) return;
@@ -523,6 +528,7 @@ function Abastecer({
       veiculoId: v.id,
       km: kmN,
       valor: valorN,
+      litros: litrosN,
       postoId: posto?.id ?? null,
       postoInformado: posto ? null : outroPosto?.trim() ?? null,
       postoSugeridoGps: sugerido && !!posto,
@@ -532,7 +538,7 @@ function Abastecer({
       dataHora: horaInicio.current,
       foto: foto!,
     };
-    const resumo = { placa: v.placa, km: kmN, valor: valorN, posto: posto?.nome ?? outroPosto ?? '' };
+    const resumo = { placa: v.placa, km: kmN, litros: litrosN, valor: valorN, posto: posto?.nome ?? outroPosto ?? '' };
     try {
       const r = await api.registrar(dados);
       if (r.status === 'ok') return onEnviado(false, resumo);
@@ -585,6 +591,24 @@ function Abastecer({
 
       <section className="m-card m-passo">
         <div className="m-passo-n">2</div>
+        <label className="m-rotulo" htmlFor="litros">Litros abastecidos</label>
+        <div className="m-campo-un">
+          <input
+            id="litros"
+            className="m-input m-input-num"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder="Ex.: 52"
+            value={litros ? numero(litrosN) : ''}
+            onChange={(e) => setLitros(soDigitos(e.target.value, 4))}
+          />
+          <span className="m-un">L</span>
+        </div>
+        <p className="m-dica">Como está na bomba, sem casas decimais (52,61 L → <b>52</b>). </p>
+      </section>
+
+      <section className="m-card m-passo">
+        <div className="m-passo-n">3</div>
         <label className="m-rotulo" htmlFor="valor">Valor pago</label>
         <div className="m-campo-un">
           <span className="m-un m-un-esq">R$</span>
@@ -600,12 +624,13 @@ function Abastecer({
         </div>
         <p className="m-dica">
           Só reais, sem centavos (R$ 349,72 → <b>349</b>).
-          {litrosEst && <> ≈ <b>{numero(litrosEst, 0)} litros</b> a {reais(posto!.preco, 2)}</>}
+          {precoDigitado && <> Dá cerca de <b>{reais(precoDigitado, 2)}/L</b>{posto?.preco ? <> (tabela do posto {reais(posto.preco, 2)})</> : null}.</>}
         </p>
+        {precoEstranho && <p className="m-erro">O preço por litro ficou diferente da tabela do posto. Confira litros e valor na bomba.</p>}
       </section>
 
       <section className="m-card m-passo">
-        <div className="m-passo-n">3</div>
+        <div className="m-passo-n">4</div>
         <span className="m-rotulo">Posto</span>
         {postos === null && <p className="m-dica"><span className="m-spinner m-spinner-p" /> Buscando sua localização…</p>}
         {gps.estado === 'negado' && <p className="m-dica">Localização bloqueada. Escolha o posto na lista (ative o GPS para agilizar da próxima vez).</p>}
@@ -664,7 +689,7 @@ function Abastecer({
       </section>
 
       <section className="m-card m-passo">
-        <div className="m-passo-n">4</div>
+        <div className="m-passo-n">5</div>
         <span className="m-rotulo">Foto da bomba</span>
         <p className="m-dica">Uma foto mostrando bem os <b>litros</b> e o <b>valor</b> no visor da bomba.</p>
         <input
@@ -695,7 +720,7 @@ function Abastecer({
 
       <div className="m-rodape-fixo">
         <button className="m-btn m-btn-primario m-btn-grande" disabled={!pronto || enviando} onClick={() => enviar(false)}>
-          {enviando ? 'Enviando…' : pronto ? 'Enviar abastecimento' : 'Preencha os 4 passos'}
+          {enviando ? 'Enviando…' : pronto ? 'Enviar abastecimento' : 'Preencha os 5 passos'}
         </button>
       </div>
 
@@ -713,7 +738,7 @@ function Abastecer({
   );
 }
 
-function Enviado({ offline, resumo, onOk }: { offline: boolean; resumo: { placa: string; km: number; valor: number; posto: string }; onOk: () => void }) {
+function Enviado({ offline, resumo, onOk }: { offline: boolean; resumo: Resumo; onOk: () => void }) {
   return (
     <section className="m-card m-enviado">
       <div className={`m-check ${offline ? 'm-check-offline' : ''}`}>{offline ? '⏳' : '✓'}</div>
@@ -726,6 +751,7 @@ function Enviado({ offline, resumo, onOk }: { offline: boolean; resumo: { placa:
       <dl className="m-resumo">
         <dt>Veículo</dt><dd>{placaFmt(resumo.placa)}</dd>
         <dt>KM</dt><dd>{numero(resumo.km)}</dd>
+        <dt>Litros</dt><dd>{numero(resumo.litros)} L</dd>
         <dt>Valor</dt><dd>{reais(resumo.valor, 0)}</dd>
         <dt>Posto</dt><dd>{resumo.posto}</dd>
         <dt>Data/hora</dt><dd>{dataHora(new Date().toISOString())}</dd>
@@ -739,12 +765,13 @@ function Corrigir({
   api, item, onVoltar, onOk,
 }: {
   api: MotoristaApi;
-  item: { id: number; obs: string | null; km: number; valor: number };
+  item: { id: number; obs: string | null; km: number; valor: number; litros: number | null };
   onVoltar: () => void;
   onOk: () => void;
 }) {
   const [km, setKm] = useState(String(item.km));
   const [valor, setValor] = useState(String(item.valor));
+  const [litros, setLitros] = useState(item.litros ? String(item.litros) : '');
   const [foto, setFoto] = useState<Blob | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -755,7 +782,7 @@ function Corrigir({
     setEnviando(true);
     setErro(null);
     try {
-      const r = await api.corrigir(item.id, Number(km), Number(valor), foto);
+      const r = await api.corrigir(item.id, Number(km), Number(valor), Number(litros), foto);
       if (r.status === 'ok') onOk();
       else setErro(r.mensagem ?? 'Não foi possível enviar.');
     } catch {
@@ -772,6 +799,8 @@ function Corrigir({
       {item.obs && <div className="m-faixa m-faixa-alerta">Conferente: “{item.obs}”</div>}
       <label className="m-rotulo">KM do painel</label>
       <input className="m-input m-input-num" inputMode="numeric" value={km ? numero(Number(km)) : ''} onChange={(e) => setKm(soDigitos(e.target.value))} />
+      <label className="m-rotulo">Litros (sem casas decimais)</label>
+      <input className="m-input m-input-num" inputMode="numeric" value={litros ? numero(Number(litros)) : ''} onChange={(e) => setLitros(soDigitos(e.target.value, 4))} />
       <label className="m-rotulo">Valor pago (R$, sem centavos)</label>
       <input className="m-input m-input-num" inputMode="numeric" value={valor ? numero(Number(valor)) : ''} onChange={(e) => setValor(soDigitos(e.target.value, 5))} />
       <input
@@ -791,7 +820,7 @@ function Corrigir({
       {fotoUrl && <div className="m-foto"><img src={fotoUrl} alt="Nova foto" /></div>}
       <button className="m-btn m-btn-secundario" onClick={() => ref.current?.click()}>{foto ? 'Tirar outra foto' : '📷 Tirar nova foto da bomba (opcional)'}</button>
       {erro && <p className="m-erro">{erro}</p>}
-      <button className="m-btn m-btn-primario" disabled={enviando || !km || !valor} onClick={enviar}>
+      <button className="m-btn m-btn-primario" disabled={enviando || !km || !valor || !litros} onClick={enviar}>
         {enviando ? 'Enviando…' : 'Enviar correção'}
       </button>
     </section>

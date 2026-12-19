@@ -100,6 +100,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
           p_veiculo: d.veiculoId,
           p_km: Math.round(Number(d.km)),
           p_valor: Math.round(Number(d.valor)),
+          p_litros: Math.round(Number(d.litros)),
           p_posto: d.postoId || null,
           p_posto_informado: d.postoInformado || null,
           p_posto_sugerido_gps: !!d.postoSugeridoGps,
@@ -126,6 +127,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
           p_id: Number(d.id),
           p_km: d.km ? Math.round(Number(d.km)) : null,
           p_valor: d.valor ? Math.round(Number(d.valor)) : null,
+          p_litros: d.litros ? Math.round(Number(d.litros)) : null,
           p_foto_path: caminho,
         });
         if (r.status !== 'ok' && caminho) await apagarFoto(caminho);
